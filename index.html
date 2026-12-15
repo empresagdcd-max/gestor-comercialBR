@@ -124,7 +124,8 @@ async function bsync(d){if(SY||!DIRTY.has(d.id))return;SY=1;const sent=JSON.stri
 function bNew(){const t=new Date(),p=n=>String(n).padStart(2,'0'),f=`${t.getFullYear()}-${p(t.getMonth()+1)}-${p(t.getDate())}`;
   S.doc={id:'B'+S.neg.toUpperCase()+'-'+f.replace(/-/g,'')+'-'+p(t.getHours())+p(t.getMinutes())+p(t.getSeconds())+'-'+Math.random().toString(36).slice(2,5),rev:0,neg:S.neg,tipo:'boletas',estado:'borrador',fecha:f,items:[],prov:'',fact:'',total:0,nprod:0};bCarga()}
 const fv=x=>/^\d{4}-\d{2}-\d{2}$/.test(x.fecha||'')?x.fecha:String(x.upd||'').slice(0,10);
-async function bMenu(go){S.doc=null;view('🧾 Carga de boletas','<p>Cargando…</p>',menu);const r=await api('list',{m:'boletas'}),sv=r.err?[]:r.l,L=loc(),ids=L.map(d=>d.id);
+let BM=0;async function bMenu(go){const k='lc_bol_'+S.neg,c=LS(k),tk=++BM;if(c&&typeof go!=='string'){bMenu0(go,{l:c,v:3});const r=await api('list',{m:'boletas',quiet:1});if(tk===BM&&!r.err){LS(k,r.l);if($('#pd'))bMenu0(go,r)}return}return bMenu0(go)}
+async function bMenu0(go,r0){S.doc=null;view('🧾 Carga de boletas','<p>Cargando…</p>',menu);const r=r0||await api('list',{m:'boletas'}),sv=r.err?[]:r.l,L=loc(),ids=L.map(d=>d.id);if(!r0&&!r.err)LS('lc_bol_'+S.neg,r.l);
   const mt=d=>({id:d.id,estado:'borrador',fecha:d.fecha,prov:d.prov,fact:d.fact,n:d.items.length,re:d.reabierta?1:0});
   const P=sv.filter(x=>x.estado!=='final'&&!ids.includes(x.id)).concat(L.map(mt)),F=sv.filter(x=>x.estado==='final'&&!ids.includes(x.id)&&fv(x)),g={};
   F.forEach(x=>{x.fecha=fv(x);(g[x.fecha]=g[x.fecha]||[]).push(x)});const ds=Object.keys(g).sort().reverse();S.bl={P,g};
@@ -194,7 +195,7 @@ var XLSX={};function make_xlsx_lib(a){a.version="0.18.5",a.style_version="1.2.0"
 /* INVENTARIO v2 */
 (()=>{
 const PF={gp:'GD',cd:'CD',ci:'CI'},NM={gp:'Gerardo Polirubro',cd:'Candu Despensa',ci:'Candu Ingenio'};
-let IT=0,IY=0,IV=null,IVk='',IF='',ALL=[];
+let IT=0,IM=0,NP=null,IY=0,IV=null,IVk='',IF='',ALL=[];
 MOD.stock=['Inventario','📦'];
 const hoy=()=>{const t=new Date(),p=n=>String(n).padStart(2,'0');return t.getFullYear()+'-'+p(t.getMonth()+1)+'-'+p(t.getDate())};
 const itt=(f,n)=>{const[a,m,x]=f.split('-');return PF[S.neg]+'-IN-'+x+'-'+m+'-'+a.slice(2)+(n>1?'-'+n:'')};
@@ -208,6 +209,7 @@ function mdl(t,body,btns){const o=document.createElement('div');o.style.cssText=
   document.body.appendChild(o);return o}
 function hb(a){const h=document.querySelector('header');a.forEach(([t,l,f])=>{const b=document.createElement('button');b.className='ic';b.textContent=t;b.title=l;b.setAttribute('aria-label',l);b.onclick=f;h.appendChild(b)})}
 const RED='background:#b91c1c';
+const cu=(d,del)=>{const k='lc_stock_'+S.neg,l=(LS(k)||[]).filter(x=>x.id!==d.id);if(!del)l.unshift({id:d.id,estado:d.estado,fecha:d.fecha,n:d.items.length,num:d.num||1,upd:new Date().toISOString(),user:''});LS(k,l)};
 
 /* búsqueda local (Excel importado) */
 function ilocal(q){const D=ivdb(),t=nz(q);if(!t)return{r:[]};const dg=/^\d+$/.test(t);
@@ -218,7 +220,7 @@ const ob=window.bus;window.bus=q=>S.doc&&S.doc.tipo==='stock'&&ivdb()?ilocal(q):
 
 /* PIN: respeta "ninguna" */
 window.ask=async function(m){const go=()=>m==='admin'?cfg():m==='boletas'?bMenu():m==='stock'?iMenu():lista(m);if(S.g[m])return go();
-  if(m!=='admin'){const p=await api('pins',{quiet:1});if(p.np&&p.np[m]){const r=await api('pin',{m,pin:''});if(r.g){S.g[m]=r.g;return go()}}}
+  if(m!=='admin'){if(!NP){const p=await api('pins',{quiet:1});if(p.np)NP=p.np}if(NP&&NP[m]){const r=await api('pin',{m,pin:''});if(r.g){S.g[m]=r.g;return go()}}}
   view('Ingresá el PIN','<input id="p" type="password" inputmode="numeric" placeholder="PIN"><button id="ok">Entrar</button>',menu);$('#p').focus();
   $('#ok').onclick=async()=>{const r=await api('pin',{m,pin:$('#p').value});if(r.g){S.g[m]=r.g;go()}}};
 
@@ -236,29 +238,30 @@ function iImp(f,inf){const fr=new FileReader();fr.onerror=()=>toast('No se pudo 
   catch(e){toast(e.name==='QuotaExceededError'?'No hay espacio en el celular para guardar la base':String(e.message||e))}};fr.readAsArrayBuffer(f)}
 const oc=window.cfg;window.cfg=async function(){await oc();const mn=$('main');if(!mn||!$('#pm'))return;
   document.querySelectorAll('#pm option').forEach(o=>{if(o.value==='stock')o.textContent='Inventario'});
-  $('#pg').insertAdjacentHTML('afterend','<button id="pn0" class="s">Dejar sin PIN (ninguna)</button>');
+  $('#pg').insertAdjacentHTML('afterend','<button id="pn0" class="s">Dejar sin PIN (ninguna)</button>');$('#pg').addEventListener('click',()=>{NP=null});
   mn.insertAdjacentHTML('beforeend','<h3>Inventario</h3><p id="ii"></p><button id="im" class="s">📥 Importar Excel de productos</button><input type="file" id="fl" accept=".xlsx,.xls" style="display:none">');
   const inf=()=>{const d=ivdb();$('#ii').innerHTML=d?'Base cargada en este celular: <b>'+d.length+'</b> productos ('+NM[S.neg]+')':'Todavía no importaste el Excel de '+NM[S.neg]+'.'};inf();
   $('#im').onclick=()=>$('#fl').click();$('#fl').onchange=e=>{const f=e.target.files[0];if(f)iImp(f,inf);e.target.value=''};
-  $('#pn0').onclick=()=>mdl('Dejar sin PIN','Se quitará el PIN del módulo elegido en la lista.',[['Cancelar','s'],['Dejar sin PIN','',async()=>{const x=await api('setPin',{m:$('#pm').value,none:1});if(!x.err)toast('Módulo sin PIN')}]])};
+  $('#pn0').onclick=()=>mdl('Dejar sin PIN','Se quitará el PIN del módulo elegido en la lista.',[['Cancelar','s'],['Dejar sin PIN','',async()=>{const x=await api('setPin',{m:$('#pm').value,none:1});NP=null;if(!x.err)toast('Módulo sin PIN')}]])};
 
 /* guardado: local primero, nube con demora */
 function ist(){const e=$('#st');if(e&&S.doc)e.textContent=LS('iv_'+S.doc.id)?(navigator.onLine?'⏳ Sincronizando…':'📴 Sin conexión · guardado en el celular'):'✅ Sincronizado'}
 function ich(d){LS('iv_'+d.id,{d,n:S.neg});ist();clearTimeout(IT);IT=setTimeout(()=>isave(d),1500)}
 async function isave(d){if(IY)return;IY=1;const s=JSON.stringify(d.items),r=await api('save',{quiet:1,d:Object.assign({},d,{estado:'borrador'})});IY=0;
   if(r.conflict){mdl('Otro celular modificó este inventario','¿Qué versión querés usar?',[['Cargar la del otro celular','s',()=>{LS('iv_'+d.id,null);S.doc=r.doc;r.doc.estado==='final'?iLista():iCarga()}],['Conservar la mía','',()=>{d.rev=r.doc.rev;isave(d)}]]);return}
-  if(r.doc){d.rev=r.doc.rev;if(JSON.stringify(d.items)===s)LS('iv_'+d.id,null);else isave(d)}else if(typeof r.err==='string')toast(r.err);ist()}
+  if(r.doc){d.rev=r.doc.rev;cu(Object.assign({},d,{estado:'borrador'}));if(JSON.stringify(d.items)===s)LS('iv_'+d.id,null);else isave(d)}else if(typeof r.err==='string')toast(r.err);ist()}
 const sync=()=>{const d=S.doc;if(d&&d.tipo==='stock'&&LS('iv_'+d.id))isave(d)};
 setInterval(sync,30000);addEventListener('online',sync);
 
 /* listado por fecha */
-window.iMenu=async function(){S.doc=null;if(!IF)IF=hoy();view('📦 Inventario','<p>Cargando…</p>',menu);
-  const r=await api('list',{m:'stock',quiet:1}),sv=r.err?[]:r.l,L=Object.keys(localStorage).filter(k=>k.startsWith('iv_')).map(k=>LS(k)).filter(x=>x&&x.n===S.neg).map(x=>x.d);
-  ALL=sv.filter(x=>!L.some(d=>d.id===x.id)).map(x=>({id:x.id,estado:x.estado,fecha:fv(x),n:x.n,num:x.num||1})).concat(L.map(d=>({id:d.id,estado:d.estado,fecha:d.fecha,n:d.items.length,num:d.num||1})));
-  view('📦 Inventario','<div class="card"><input type="date" id="fi" value="'+IF+'"></div><div id="il"></div><button class="big" id="nw">➕ Nueva lista de inventario</button>',menu);
+window.iMenu=async function(){S.doc=null;if(!IF)IF=hoy();const k='lc_stock_'+S.neg,tk=++IM,c=LS(k);
+  view('📦 Inventario','<div class="card"><input type="date" id="fi" value="'+IF+'"></div><div id="il"><p><small>Cargando…</small></p></div><button class="big" id="nw">➕ Nueva lista de inventario</button>',menu);
   const rn=()=>{$('#il').innerHTML=ALL.filter(x=>x.fecha===IF).sort((a,b)=>a.num-b.num).map(x=>`<div class="card" data-i="${E(x.id)}"><div style="font-size:21px;font-weight:800;color:var(--a)">${itt(x.fecha,x.num)}</div><span class="chip">${x.estado==='final'?'🟢 Finalizado':'🟠 Pendiente'}</span> <small>${x.n} productos</small></div>`).join('')||'<p><small>No hay inventarios en esta fecha.</small></p>';
     document.querySelectorAll('[data-i]').forEach(c=>c.onclick=()=>iOpen(c.dataset.i))};
-  $('#fi').onchange=e=>{IF=e.target.value||hoy();rn()};$('#nw').onclick=iNew;rn()};
+  const draw=sv=>{if(tk!==IM||!$('#il'))return;const L=Object.keys(localStorage).filter(k=>k.startsWith('iv_')).map(k=>LS(k)).filter(x=>x&&x.n===S.neg).map(x=>x.d);
+    ALL=sv.filter(x=>!L.some(d=>d.id===x.id)).map(x=>({id:x.id,estado:x.estado,fecha:fv(x),n:x.n,num:x.num||1})).concat(L.map(d=>({id:d.id,estado:d.estado,fecha:d.fecha,n:d.items.length,num:d.num||1})));rn()};
+  $('#fi').onchange=e=>{IF=e.target.value||hoy();rn()};$('#nw').onclick=iNew;
+  if(c)draw(c);const r=await api('list',{m:'stock',quiet:1});if(!r.err){LS(k,r.l);draw(r.l)}else if(!c)draw([])};
 function iNew(){const ns=ALL.filter(x=>x.fecha===IF).map(x=>x.num);S.doc={id:'S'+S.neg.toUpperCase()+'-'+IF.replace(/-/g,'')+'-'+Date.now().toString(36),rev:0,neg:S.neg,tipo:'stock',estado:'borrador',fecha:IF,num:ns.length?Math.max(...ns)+1:1,items:[]};iCarga()}
 async function iOpen(id){const l=LS('iv_'+id);if(l&&l.n===S.neg)S.doc=l.d;else{const r=await api('get',{m:'stock',id});if(r.err)return;S.doc=r.doc}S.doc.estado==='final'?iLista():iCarga()}
 
@@ -295,14 +298,16 @@ function iLista(){const d=S.doc,fin=d.estado==='final',bt='style="width:auto;pad
 function iEdD(){const d=S.doc;mdl('Editar inventario','Pasará a Pendiente hasta que lo vuelvas a finalizar.',[['Cancelar','s'],['✏️ Editar','',()=>{d.estado='borrador';d.reabierta=1;ich(d);iCarga()}]])}
 function iFin(){const d=S.doc;if(!d.items.length)return toast('No hay productos cargados');mdl('Finalizar inventario','<b>'+itt(d.fecha,d.num)+'</b><br>'+d.items.length+' productos',[['Cancelar','s'],['✅ Finalizar','',async()=>{toast('Finalizando…');clearTimeout(IT);while(IY)await new Promise(r=>setTimeout(r,200));
   const r=await api('save',{d:Object.assign({},d,{estado:'final',reabierta:0})});if(r.conflict)return toast('Otro celular modificó este inventario. Volvé a abrirlo.');
-  if(r.doc){LS('iv_'+d.id,null);S.doc=r.doc;toast('✅ Inventario finalizado');iLista()}}]])}
+  if(r.doc){cu(r.doc);LS('iv_'+d.id,null);S.doc=r.doc;toast('✅ Inventario finalizado');iLista()}}]])}
 function iDel(){const d=S.doc;mdl('Eliminar inventario','<b>'+itt(d.fecha,d.num)+'</b><br>'+d.items.length+' productos',[['Cancelar','s'],['🗑️ Eliminar','',async()=>{clearTimeout(IT);while(IY)await new Promise(r=>setTimeout(r,200));
-  if(d.rev>0){const r=await api('del',{id:d.id,m:'stock'});if(r.err)return}LS('iv_'+d.id,null);S.doc=null;toast('Inventario eliminado');iMenu()},RED]])}
+  if(d.rev>0){const r=await api('del',{id:d.id,m:'stock'});if(r.err)return}cu(d,1);LS('iv_'+d.id,null);S.doc=null;toast('Inventario eliminado');iMenu()},RED]])}
 function iExp(){const d=S.doc;if(typeof XLSX==='undefined')return toast('Falta la librería de Excel');
   const A=[[NM[S.neg]+' - Inventario, '+fd(d.fecha)],[],['Escaneo_Barras','Codigo','Descripcion','Cantidad']].concat(d.items.map(i=>[String(i.bar||''),String(i.cod||''),i.desc,i.q])),ws=XLSX.utils.aoa_to_sheet(A),wb=XLSX.utils.book_new();
   const bd={style:'thin',color:{rgb:'FF14532D'}};ws.A1.s={font:{bold:true,sz:14}};
   ['A3','B3','C3','D3'].forEach(c=>ws[c].s={font:{bold:true,sz:12,color:{rgb:'FFFFFFFF'}},fill:{patternType:'solid',fgColor:{rgb:'FF1E8449'}},alignment:{horizontal:'center',vertical:'center'},border:{top:bd,bottom:bd,left:bd,right:bd}});
   ws['!rows']=[{hpt:22},{},{hpt:24}];ws['!cols']=[{wch:18},{wch:12},{wch:50},{wch:12}];XLSX.utils.book_append_sheet(wb,ws,'Inventario');XLSX.writeFile(wb,itt(d.fecha,d.num)+'.xlsx')}
+const pre=async()=>{if(!NP){const p=await api('pins',{quiet:1});if(p.np)NP=p.np}if(NP)for(const m of Object.keys(NP))if(NP[m]&&!S.g[m]){const r=await api('pin',{m,pin:''});if(r.g)S.g[m]=r.g}};
+const om=window.menu;window.menu=function(){om();pre()};if(S.tok)api('ping',{quiet:1});
 const st=document.createElement('style');st.textContent='table{border-collapse:collapse;width:100%;background:#fff}th,td{padding:6px;border-bottom:1px solid #ddd;font-size:14px;text-align:left}.ic{width:40px;height:40px;padding:0;margin:0;flex:none;background:#fff;color:#111;border:0;border-radius:10px;font-size:19px}';document.head.appendChild(st);
 })();
 </script></body></html>
